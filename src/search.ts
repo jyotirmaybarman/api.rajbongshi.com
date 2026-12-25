@@ -1,0 +1,51 @@
+import { drizzle } from 'drizzle-orm/d1'
+import { sql } from 'drizzle-orm'
+
+type Row = {id:string,display:string,homograph:string|null,variants:string,pronunciation:string|null,senses:string,parent:string|null}
+const summary = (r:Row) => ({id:r.id,headword:r.display,homograph:r.homograph})
+function senses(r:Row) {
+  return JSON.parse(r.senses).map(({english,native,grammar}:Record<string,string|null>)=>({english,native,grammar}))
+}
+export const segments = new Intl.Segmenter('bn',{granularity:'grapheme'})
+export async function lookup(binding:D1Database, action:string, q:string, direction:string){
+  const db=drizzle(binding)
+  const release=(await db.get<{release:string}>(sql`SELECT release FROM release_info WHERE id=1`))?.release
+  if(!release) throw Error('No active release')
+  const find=(id:string)=>db.get<Row>(sql`SELECT * FROM entry WHERE id=${id}`)
+  if(action==='detail'){
+    const r=await find(q)
+    if(!r)return null
+    const parent=r.parent?await find(r.parent):null
+    return {release,entry:{...summary(r),variants:JSON.parse(r.variants),pronunciation:r.pronunciation,
+      senses:senses(r),parent:parent?summary(parent):null}}
+  }
+  const suggest=action==='suggest',limit=suggest?5:10
+  const many=Array.from(segments.segment(q)).length>1
+  const hits=new Map<string,{match:string,ordinal:number}>()
+  const probes=[['kam','exact'],['kam','joined'],['kam','variant'],['en','equivalent'],
+    ['kam','pronunciation'],['kam','prefix'],['en','prefix'],['en','token']]
+  for(const [lang,match] of probes){
+    if(direction!=='auto'&&direction!==lang || !many&&match!=='exact'&&match!=='equivalent' || suggest&&match==='token')continue
+    const prefix=match==='prefix'
+    const kind=prefix?(lang==='kam'?'exact':'equivalent'):match
+    const key=match==='joined'?q.replace(/\s+/gu,''):q
+    const range=prefix?sql`key >= ${key} AND key < ${key+String.fromCodePoint(0x10ffff)}`:sql`key=${key}`
+    const found=await db.all<{entry_id:string,ordinal:number}>(sql`SELECT entry_id,ordinal FROM term
+      WHERE language=${lang} AND kind=${kind} AND ${range} ORDER BY key,entry_id,ordinal LIMIT 20`)
+    for(const hit of found)if(!hits.has(hit.entry_id))hits.set(hit.entry_id,{match,ordinal:hit.ordinal})
+    if(hits.size>=limit)break
+  }
+  if(!hits.size)return {release,items:[]}
+  const selection=sql.join([...hits.keys()].map(id=>sql`${id}`),sql`,`)
+  const fields=suggest?sql`id,display,homograph`:sql`id,display,homograph,senses`
+  const rows=await db.all<Row>(sql`SELECT ${fields} FROM entry WHERE id IN (${selection})`)
+  const rank=(r:Row)=>probes.findIndex(p=>p[1]===hits.get(r.id)!.match)
+  const items=rows.sort((a,b)=>rank(a)-rank(b)||a.display.length-b.display.length||a.id.localeCompare(b.id))
+    .slice(0,limit).map(r=>{
+      if(suggest)return summary(r)
+      const {match,ordinal}=hits.get(r.id)!
+      const gloss=senses(r)[ordinal]?.english
+      return {...summary(r),match,gloss:gloss?Array.from(segments.segment(gloss),s=>s.segment).slice(0,160).join(''):null}
+    })
+  return {release,items}
+}

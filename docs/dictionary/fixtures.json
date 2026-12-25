@@ -1,0 +1,72 @@
+{
+  "query": {
+    "q": "অতি গরিব",
+    "direction": "auto"
+  },
+  "session": {
+    "expiresIn": 1800
+  },
+  "search": {
+    "release": "v1-demo",
+    "items": [
+      {
+        "id": "23d65cf9-fc19-41d3-a292-41d553b80d92",
+        "headword": "অতি গরিব",
+        "homograph": null,
+        "gloss": "very poor.",
+        "match": "exact"
+      }
+    ]
+  },
+  "suggest": {
+    "release": "v1-demo",
+    "items": [
+      {
+        "id": "23d65cf9-fc19-41d3-a292-41d553b80d92",
+        "headword": "অতি গরিব",
+        "homograph": null
+      }
+    ]
+  },
+  "detail": {
+    "release": "v1-demo",
+    "entry": {
+      "id": "23d65cf9-fc19-41d3-a292-41d553b80d92",
+      "headword": "অতি গরিব",
+      "homograph": null,
+      "pronunciation": "gɔrib",
+      "variants": [],
+      "parent": {
+        "id": "105934cc-6047-4927-a441-8524316b5c83",
+        "headword": "অতি",
+        "homograph": null
+      },
+      "senses": [
+        {
+          "grammar": "বি.",
+          "native": null,
+          "english": "very poor."
+        }
+      ]
+    }
+  },
+  "empty": {
+    "release": "v1-demo",
+    "items": []
+  },
+  "verify": {
+    "verifiedFor": 600
+  },
+  "challenge": {
+    "error": {
+      "code": "VERIFY_REQUIRED",
+      "requestId": "req-demo"
+    }
+  },
+  "limited": {
+    "error": {
+      "code": "RATE_LIMITED",
+      "requestId": "req-limit"
+    }
+  }
+}

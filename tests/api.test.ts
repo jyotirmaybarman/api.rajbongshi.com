@@ -1,0 +1,31 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {readFileSync} from 'node:fs'
+import app from '../src/index.ts'
+const read=p=>readFileSync(p,'utf8')
+const fx=JSON.parse(read('docs/dictionary/fixtures.json'))
+const db=new DatabaseSync(':memory:')
+db.exec(read('migrations/0001_dictionary.sql'))
+db.exec(read('tests/seed.sql'))
+const origin='http://localhost:3000'
+const env={ENVIRONMENT:'local',SESSION_KEY:'s'.repeat(40),LIMIT_KEY:'l'.repeat(40),ALLOWED_ORIGINS:origin,READS_ENABLED:'true',SUGGEST_ENABLED:'true',
+ DB:{prepare(query){return {bind(...args){return {all:async()=>({results:db.prepare(query).all(...args)})}}}}}}
+for(const {name} of JSON.parse(read('wrangler.jsonc')).ratelimits)env[name]={limit:async()=>({success:true})}
+let cookie=''
+const call=(path,body={},o=origin)=>app.request('http://localhost/v1/dictionary/'+path,{headers:{origin:o,cookie,'content-type':'application/json'},...(path.startsWith('entries/')?{method:'GET'}:{method:'POST',body:JSON.stringify(body)})},env)
+test('session and indexed lookups',async()=>{
+ assert.equal((await call('session',{},'https://invalid.example')).status,403)
+ assert.equal((await call('search',fx.query)).status,401)
+ const res=await call('session')
+ cookie=res.headers.get('set-cookie').split(';')[0]
+ assert.deepEqual(await res.json(),fx.session)
+ for(const action of ['search','suggest'])assert.deepEqual(await (await call(action,fx.query)).json(),fx[action])
+ assert.deepEqual(await (await call('entries/'+fx.detail.entry.id)).json(),fx.detail)
+ for(const q of ['অতিগরিব','very poor','গরিব','অতি গ'])assert.equal((await (await call('search',{q,direction:'auto'})).json()).items[0].id,fx.detail.entry.id)
+ assert.equal((await call('search',{q:'%',direction:'auto'})).status,400)
+ env.DATA.limit=async()=>({success:false})
+ assert.equal((await (await call('search',fx.query)).json()).error.code,'VERIFY_REQUIRED')
+ env.IP.limit=env.DATA.limit
+ assert.equal((await call('session')).status,429)
+})
