@@ -31,3 +31,11 @@ test('missing words, shared meanings and cycles require review', () => {
     assert.ok(report.counts[key])
   assert.equal(report.blocked, 2)
 })
+test('reject missing related indexes before an import', () => {
+  for (const kind of ['variant', 'joined', 'component', 'token']) {
+    assert.throws(
+      () => seedRows(sql + "DELETE FROM term WHERE kind='" + kind + "'"),
+      /Missing/,
+    )
+  }
+})

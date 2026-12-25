@@ -139,7 +139,33 @@ export function seedRows(sql) {
         )
       )
         throw Error('Missing headword index')
+      const indexed = (language, kind, value, ordinal = 0) =>
+        terms.some(
+          (t) =>
+            t.language === language &&
+            t.kind === kind &&
+            t.key === value &&
+            t.ordinal === ordinal,
+        )
+      for (const alias of aliases)
+        if (!indexed('kam', 'variant', key(alias)))
+          throw Error('Missing spelling index')
+      const parts = key(r.display).split(' ')
+      if (parts.length > 1) {
+        if (!indexed('kam', 'joined', parts.join('')))
+          throw Error('Missing joined form')
+        // The leading word is already covered by the prefix search.
+        for (const part of parts.slice(1))
+          if (!indexed('kam', 'component', part))
+            throw Error('Missing component index')
+      }
       for (const t of terms) {
+        if (t.kind === 'equivalent') {
+          for (const part of t.key.split(' ').slice(1)) {
+            if (!indexed('en', 'token', part, t.ordinal))
+              throw Error('Missing related English word')
+          }
+        }
         if (!senses[t.ordinal] || key(t.key) !== t.key || !t.key)
           throw Error('Invalid index key or sense')
         if (t.kind === 'variant' && !aliases.includes(t.key))

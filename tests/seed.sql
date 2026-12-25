@@ -17,3 +17,5 @@ INSERT OR IGNORE INTO term(language,kind,key,entry_id) VALUES
 ('en','token','poor','23d65cf9-fc19-41d3-a292-41d553b80d92');INSERT OR IGNORE INTO term(language,kind,key,entry_id,ordinal) VALUES
 ('en','equivalent','many','105934cc-6047-4927-a441-8524316b5c83',1),
 ('en','equivalent','not proper','105934cc-6047-4927-a441-8524316b5c83',2);
+INSERT OR IGNORE INTO term(language,kind,key,entry_id,ordinal) VALUES
+('en','token','proper','105934cc-6047-4927-a441-8524316b5c83',2);
