@@ -23,7 +23,7 @@ export function meanings(text) {
   return parts
 }
 
-export function prepare(rows, ids, options = {}) {
+export function prepare(rows, ids, options = {}, additions = new Map()) {
   const entries = [],
     terms = [],
     held = [],
@@ -50,7 +50,9 @@ export function prepare(rows, ids, options = {}) {
       const refs = s.cross_references
         .filter((x) => x.relation === 'see' && x.target_text)
         .map((x) => x.target_text)
+      const rdc = additions.get(s.id)
       return {
+        ...(rdc && Object.keys(rdc).length ? { rdc } : {}),
         grammar: s.grammar?.original || r.grammar?.original || null,
         native: s.definition_original || null,
         english:
@@ -97,6 +99,8 @@ export function prepare(rows, ids, options = {}) {
       for (const part of parts) put('kam', 'component', part, id)
     }
     r.senses.forEach((s, i) => {
+      for (const [kind, list] of Object.entries(additions.get(s.id) || {}))
+        for (const term of list) put('en', kind, term, id, i)
       const candidates = config.senses?.[i] ?? [
         ...meanings(s.english_original),
         ...s.english_equivalents

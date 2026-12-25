@@ -25,6 +25,12 @@ async function send(path, body) {
 }
 await send('session', {})
 for (const q of [
+  'Hello!',
+  'hi',
+  'namaskar',
+  'I am sad',
+  'impoverished',
+  'children',
   'sad',
   'poor',
   'very poor',
@@ -39,6 +45,18 @@ for (const q of [
   const { items } = await send('search', { q, direction: 'auto' })
   console.log(q, items.map((i) => i.headword + ' ' + i.match).join(', '))
   assert.ok(items.length && items.length <= 10)
+  if (['Hello!', 'hi', 'namaskar'].includes(q)) {
+    assert.equal(items[0].headword, 'নমস্কার')
+    assert.equal(items[0].match, q === 'namaskar' ? 'roman' : 'conversation')
+  }
+  if (q === 'I am sad')
+    assert.ok(items.some((i) => i.fragment === 'sad' && i.headword === 'দুখী'))
+  if (q === 'impoverished')
+    assert.ok(
+      items.some((i) => i.match === 'alternative' && i.headword === 'গরীব'),
+    )
+  if (q === 'children')
+    assert.ok(items.some((i) => i.match === 'form' && i.headword === 'ছাওয়াল'))
   if (q === 'poor') {
     assert.equal(items[0].headword, 'গরীব')
     assert.ok(
@@ -53,7 +71,15 @@ for (const q of [
       )
     assert.ok(items.some((i) => i.headword === 'দুখা' && i.match === 'token'))
   }
+  if (!['Hello!', 'sad', 'poor', 'very poor'].includes(q)) continue
   const { entry } = await send('entries/' + items[0].id)
+  if (q === 'Hello!') {
+    assert.deepEqual(entry.senses[0].rdc.conversation.slice(0, 2), [
+      'hello',
+      'hi',
+    ])
+    assert.equal(entry.senses[0].english, 'reverence, regard, respect')
+  }
   assert.equal(entry.id, items[0].id)
   assert.ok(entry.senses.length)
 }

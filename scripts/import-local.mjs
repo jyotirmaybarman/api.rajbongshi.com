@@ -1,3 +1,4 @@
+import { readCatalog, reconcile } from './enrichment.mjs'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import {
   readFileSync,
@@ -42,7 +43,13 @@ if (
   throw Error('Structural audit failed. See private/consistency.json')
 const ids = Object.assign(Object.create(null), load('ids.json', {}))
 for (const row of rows) ids[row.id] ??= randomUUID()
-const { entries, terms, held } = prepare(rows, ids, load('options.json', {}))
+const { active, catalog, review } = reconcile(rows, readCatalog())
+const { entries, terms, held } = prepare(
+  rows,
+  ids,
+  load('options.json', {}),
+  active,
+)
 assert.equal(entries.length + held.length, rows.length)
 assert.ok(entries.length)
 save('ids.json', ids)
@@ -70,6 +77,9 @@ const summary = {
   sha256: hash,
   indexHash,
   source: rows.length,
+  senses: active.size,
+  enriched: [...active.values()].filter((x) => Object.keys(x).length).length,
+  review: review.length,
   searchable: entries.length,
   terms: terms.length,
   held: held.length,
@@ -136,5 +146,10 @@ try {
 } finally {
   await mf.dispose()
 }
+save(build + '/edition.json', { ...summary, review })
+writeFileSync(
+  root + '/' + build + '/rdc.jsonl',
+  catalog.map((r) => JSON.stringify(r)).join('\n') + '\n',
+)
 save('current.json', summary)
 console.log('Validated private build. Restart the private Worker to select it.')

@@ -1,3 +1,4 @@
+import { readCatalog, reconcile } from './enrichment.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { globSync, readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -16,6 +17,7 @@ const { entries, terms, held } = prepare(
   source,
   json('ids'),
   existsSync('private/options.json') ? json('options') : {},
+  reconcile(source, readCatalog()).active,
 )
 assert.equal(
   createHash('sha256')

@@ -17,7 +17,8 @@ const summary = (r: Row) => ({
 })
 function senses(r: Row) {
   return JSON.parse(r.senses).map(
-    ({ english, native, grammar }: Record<string, string | null>) => ({
+    ({ english, native, grammar, rdc }: Record<string, unknown>) => ({
+      ...(rdc ? { rdc } : {}),
       english,
       native,
       grammar,
@@ -58,6 +59,8 @@ export async function lookup(
       },
     }
   }
+  if (preview && direction !== 'kam' && /^[a-z]/i.test(q))
+    q = q.replace(/[!?.]+$/, '').trim()
   const suggest = action === 'suggest',
     limit = suggest ? 5 : 10
   const many = Array.from(segments.segment(q)).length > 1
@@ -68,6 +71,14 @@ export async function lookup(
     ['kam', 'variant'],
     ...(preview ? [['en', 'preferred']] : []),
     ['en', 'equivalent'],
+    ...(preview
+      ? [
+          ['en', 'alternative'],
+          ['en', 'conversation'],
+          ['en', 'form'],
+          ['en', 'roman'],
+        ]
+      : []),
     ['kam', 'pronunciation'],
     ['kam', 'prefix'],
     ['en', 'prefix'],
@@ -81,28 +92,42 @@ export async function lookup(
         ]
       : []),
   ]
-  for (const [lang, match] of probes) {
-    if (
-      (direction !== 'auto' && direction !== lang) ||
-      (!many && match !== 'exact' && match !== 'equivalent') ||
-      (suggest && ['token', 'related', 'phrase'].includes(match))
-    )
-      continue
-    const prefix = match === 'prefix'
-    const kind = prefix ? (lang === 'kam' ? 'exact' : 'equivalent') : match
-    const key = match === 'joined' ? q.replace(/\s+/gu, '') : q
-    const range = prefix
-      ? sql`key >= ${key} AND key < ${key + String.fromCodePoint(0x10ffff)}`
-      : sql`key=${key}`
-    const found = await db.all<{
-      entry_id: string
-      ordinal: number
-    }>(sql`SELECT entry_id,ordinal FROM term
+  async function probe(q: string) {
+    for (const [lang, match] of probes) {
+      if (
+        (direction !== 'auto' && direction !== lang) ||
+        (!many && match !== 'exact' && match !== 'equivalent') ||
+        (suggest && ['token', 'related', 'phrase'].includes(match))
+      )
+        continue
+      const prefix = match === 'prefix'
+      const kind = prefix ? (lang === 'kam' ? 'exact' : 'equivalent') : match
+      const key = match === 'joined' ? q.replace(/\s+/gu, '') : q
+      const range = prefix
+        ? sql`key >= ${key} AND key < ${key + String.fromCodePoint(0x10ffff)}`
+        : sql`key=${key}`
+      const found = await db.all<{
+        entry_id: string
+        ordinal: number
+      }>(sql`SELECT entry_id,ordinal FROM term
       WHERE language=${lang} AND kind=${kind} AND ${range} ORDER BY key,entry_id,ordinal LIMIT 20`)
-    for (const hit of found)
-      if (!hits.has(hit.entry_id))
-        hits.set(hit.entry_id, { match, ordinal: hit.ordinal })
-    if (hits.size >= limit) break
+      for (const hit of found)
+        if (!hits.has(hit.entry_id))
+          hits.set(hit.entry_id, { match, ordinal: hit.ordinal })
+      if (hits.size >= limit) break
+    }
+  }
+  await probe(q)
+  // Search the complete phrase first. Never drop a negation or intensity modifier.
+  let fragment: string | undefined
+  if (preview && !suggest && !hits.size && direction !== 'kam') {
+    const tail = q.match(
+      /^(?:i am|i'm|i feel|we are|they are|he is|she is|it is|you are) ([a-z -]+)$/,
+    )?.[1]
+    if (tail && !/\b(?:not|never|no)\b/.test(tail)) {
+      fragment = tail
+      await probe(tail)
+    }
   }
   if (!hits.size) return { release, items: [] }
   const selection = sql.join(
@@ -133,12 +158,13 @@ export async function lookup(
         return ['prefix', 'component', 'pronunciation'].includes(match)
           ? { ...summary(r), related: true }
           : summary(r)
-      const gloss = senses(r)[ordinal]?.english
+      const gloss = senses(r)[ordinal]?.english as string | undefined
       return {
         ...summary(r),
         ...(match === 'component'
           ? { match: 'variant', component: true }
           : { match }),
+        ...(fragment ? { match: 'sentence', fragment } : {}),
         gloss: gloss
           ? Array.from(segments.segment(gloss), (s) => s.segment)
               .slice(0, 160)
