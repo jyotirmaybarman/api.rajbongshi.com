@@ -14,7 +14,8 @@
     "import:local": "node scripts/import-local.mjs",
     "dev:private": "node scripts/dev-private.mjs",
     "smoke:private": "node scripts/smoke-private.mjs",
-    "check:private": "node scripts/check-private.mjs"
+    "check:private": "node scripts/check-private.mjs",
+    "catalog:local": "node scripts/catalog.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
@@ -24,6 +25,8 @@
     "@cloudflare/workers-types": "4.20260702.1",
     "miniflare": "5.20261217.1",
     "typescript": "5.9.3",
+    "wink-lexicon": "2.2.0",
+    "wordnet-db": "3.1.14",
     "wrangler": "4.177.0"
   }
 }
