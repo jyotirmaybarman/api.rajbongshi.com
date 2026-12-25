@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { getSignedCookie, setSignedCookie } from 'hono/cookie'
 import { bodyLimit } from 'hono/body-limit'
+import {normalizeKey} from './normalize.ts'
 import { lookup, segments } from './search.ts'
 
 type Bucket='IP'|'NEW'|'SEARCH'|'DETAIL'|'SUGGEST'|'VERIFY'|'VERIFYIP'|'OPEN'|'DATA'
@@ -85,7 +86,7 @@ app.all('*',async c=>{
  let q=path.slice(8)
  if(!detail){
   if(typeof body.q!=='string'||!['auto','kam','en'].includes(body.direction)||/[\p{Cc}\p{Cs}*%_?]/u.test(body.q))return invalid()
-  q=body.q.normalize('NFC').trim().replace(/\s+/gu,' ').toLowerCase()
+  q=normalizeKey(body.q)
   if(!/[\p{L}\p{N}]/u.test(q)||Array.from(q).length>64||path==='suggest'&&Array.from(segments.segment(q)).length<2)return invalid()
  }
  const result=await lookup(env.DB,detail?'detail':path,q,body.direction)

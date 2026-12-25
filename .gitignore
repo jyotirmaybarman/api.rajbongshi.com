@@ -6,3 +6,7 @@ dist/
 *.sqlite*
 *.jsonl
 private/
+*.db
+*.db-*
+*.sqlite3
+*.sql.gz
