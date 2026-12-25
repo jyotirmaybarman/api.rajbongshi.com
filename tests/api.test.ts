@@ -31,6 +31,13 @@ test('session and indexed lookups',async()=>{
    assert.equal(items[1].component===true,direction==='kam')
    assert.equal((await (await call('suggest',{q,direction})).json()).items[0].headword,'গরীব')
  }
+ db.exec(`INSERT INTO entry VALUES ('a','পাখি',NULL,NULL,'[]','[{"english":"bird"}]',NULL),('b','লাল পাখি',NULL,NULL,'[]','[{"english":"red bird"}]',NULL);
+ INSERT INTO term VALUES ('en','equivalent','bird','a',0),('en','equivalent','red bird','b',0),('en','token','bird','b',0),('kam','exact','পাখি','a',0),('kam','component','পাখি','b',0);`)
+ for(const q of ['bird','পাখি']){
+   const result=await (await call('search',{q,direction:'auto'})).json()
+   assert.deepEqual(result.items.map(i=>i.id),['a','b'])
+ }
+ assert.equal((await (await call('search',{q:'red bird',direction:'en'})).json()).items[0].id,'b')
  env.DATA.limit=async()=>({success:false})
  assert.equal((await (await call('search',fx.query)).json()).error.code,'VERIFY_REQUIRED')
  env.IP.limit=env.DATA.limit

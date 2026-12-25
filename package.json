@@ -8,7 +8,9 @@
     "dev": "wrangler dev",
     "migrate": "wrangler d1 migrations apply DB --local",
     "seed": "wrangler d1 execute DB --local --file tests/seed.sql",
-    "dry-run": "wrangler deploy --dry-run"
+    "dry-run": "wrangler deploy --dry-run",
+    "import:dry-run": "node scripts/audit.mjs",
+    "preseed": "node scripts/audit.mjs --seed"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
