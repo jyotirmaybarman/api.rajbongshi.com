@@ -87,9 +87,9 @@ app.all('*',async c=>{
  if(!detail){
   if(typeof body.q!=='string'||!['auto','kam','en'].includes(body.direction)||/[\p{Cc}\p{Cs}*%_?]/u.test(body.q))return invalid()
   q=normalizeKey(body.q)
-  if(!/[\p{L}\p{N}]/u.test(q)||Array.from(q).length>64||path==='suggest'&&Array.from(segments.segment(q)).length<2)return invalid()
+  if((!/[\p{L}\p{N}]/u.test(q)&&!(local&&/^◌[\u0981-\u0983]$/u.test(q)))||Array.from(q).length>64||path==='suggest'&&Array.from(segments.segment(q)).length<2)return invalid()
  }
- const result=await lookup(env.DB,detail?'detail':path,q,body.direction)
+ const result=await lookup(env.DB,detail?'detail':path,q,body.direction,local)
  if(!result)return c.json(err('NOT_FOUND'),404)
  if(path==='suggest'&&env.SUGGEST_ENABLED!=='true')return c.json({release:result.release,items:[]})
  return c.json(result)

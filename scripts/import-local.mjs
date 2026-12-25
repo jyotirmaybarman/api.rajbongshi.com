@@ -60,11 +60,15 @@ const mf = new Miniflare(
     host: '127.0.0.1',
   }),
 )
-const release = 'private-' + hash.slice(0, 16)
+const indexHash = createHash('sha256')
+  .update(JSON.stringify([entries, terms, held]))
+  .digest('hex')
+const release = 'private-' + indexHash.slice(0, 24)
 const summary = {
   build,
   release,
   sha256: hash,
+  indexHash,
   source: rows.length,
   searchable: entries.length,
   terms: terms.length,

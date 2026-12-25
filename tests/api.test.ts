@@ -38,6 +38,11 @@ test('session and indexed lookups',async()=>{
    assert.deepEqual(result.items.map(i=>i.id),['a','b'])
  }
  assert.equal((await (await call('search',{q:'red bird',direction:'en'})).json()).items[0].id,'b')
+ db.exec("UPDATE release_info SET release='private-test'")
+ const {lookup}=await import('../src/search.ts')
+ await assert.rejects(lookup(env.DB,'search','bird','auto'),/Private release/)
+ await assert.rejects(lookup(env.DB,'detail','a','auto'),/Private release/)
+ assert.equal((await lookup(env.DB,'search','bird','auto',true)).items[0].id,'a')
  env.DATA.limit=async()=>({success:false})
  assert.equal((await (await call('search',fx.query)).json()).error.code,'VERIFY_REQUIRED')
  env.IP.limit=env.DATA.limit

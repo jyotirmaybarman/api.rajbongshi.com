@@ -106,6 +106,9 @@ export function prepare(rows, ids, options = {}) {
       for (const value of candidates) {
         const k = key(value)
         put('en', 'equivalent', k, id, i)
+        if (parts.length > 1 && k.includes(' ')) {
+          for (const part of k.split(' ')) put('en', 'phrase', part, id, i)
+        }
         if (config.prefer?.includes(k)) put('en', 'preferred', k, id, i)
         if (!byMeaning.has(k)) byMeaning.set(k, [])
         byMeaning.get(k).push([id, i])

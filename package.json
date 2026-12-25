@@ -11,7 +11,10 @@
     "dry-run": "wrangler deploy --dry-run",
     "import:dry-run": "node scripts/audit.mjs",
     "preseed": "node scripts/audit.mjs --seed",
-    "import:local": "node scripts/import-local.mjs"
+    "import:local": "node scripts/import-local.mjs",
+    "dev:private": "node scripts/dev-private.mjs",
+    "smoke:private": "node scripts/smoke-private.mjs",
+    "check:private": "node scripts/check-private.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
