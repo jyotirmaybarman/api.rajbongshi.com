@@ -23,7 +23,7 @@ export async function lookup(binding:D1Database, action:string, q:string, direct
   const many=Array.from(segments.segment(q)).length>1
   const hits=new Map<string,{match:string,ordinal:number}>()
   const probes=[['kam','exact'],['kam','joined'],['kam','variant'],['en','equivalent'],
-    ['kam','pronunciation'],['kam','prefix'],['en','prefix'],['en','token']]
+    ['kam','pronunciation'],['kam','prefix'],['en','prefix'],['kam','component'],['en','token']]
   for(const [lang,match] of probes){
     if(direction!=='auto'&&direction!==lang || !many&&match!=='exact'&&match!=='equivalent' || suggest&&match==='token')continue
     const prefix=match==='prefix'
@@ -42,10 +42,12 @@ export async function lookup(binding:D1Database, action:string, q:string, direct
   const rank=(r:Row)=>probes.findIndex(p=>p[1]===hits.get(r.id)!.match)
   const items=rows.sort((a,b)=>rank(a)-rank(b)||a.display.length-b.display.length||a.id.localeCompare(b.id))
     .slice(0,limit).map(r=>{
-      if(suggest)return summary(r)
+
       const {match,ordinal}=hits.get(r.id)!
+      if(suggest)return ['prefix','component','pronunciation'].includes(match)
+        ? {...summary(r),related:true} : summary(r)
       const gloss=senses(r)[ordinal]?.english
-      return {...summary(r),match,gloss:gloss?Array.from(segments.segment(gloss),s=>s.segment).slice(0,160).join(''):null}
+      return {...summary(r),...(match==='component'?{match:'variant',component:true}:{match}),gloss:gloss?Array.from(segments.segment(gloss),s=>s.segment).slice(0,160).join(''):null}
     })
   return {release,items}
 }

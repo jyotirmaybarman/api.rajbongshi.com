@@ -22,8 +22,15 @@ test('session and indexed lookups',async()=>{
  assert.deepEqual(await res.json(),fx.session)
  for(const action of ['search','suggest'])assert.deepEqual(await (await call(action,fx.query)).json(),fx[action])
  assert.deepEqual(await (await call('entries/'+fx.detail.entry.id)).json(),fx.detail)
- for(const q of ['অতিগরিব','very poor','গরিব','অতি গ'])assert.equal((await (await call('search',{q,direction:'auto'})).json()).items[0].id,fx.detail.entry.id)
+ for(const q of ['অতিগরিব','very poor','অতি গ'])assert.equal((await (await call('search',{q,direction:'auto'})).json()).items[0].id,fx.detail.entry.id)
  assert.equal((await call('search',{q:'%',direction:'auto'})).status,400)
+ for(const direction of ['auto','en','kam']){
+   const q=direction==='kam'?'গরিব':'poor'
+   const {items}=await (await call('search',{q,direction})).json()
+   assert.deepEqual(items.map(i=>i.headword),['গরীব','অতি গরিব'])
+   assert.equal(items[1].component===true,direction==='kam')
+   assert.equal((await (await call('suggest',{q,direction})).json()).items[0].headword,'গরীব')
+ }
  env.DATA.limit=async()=>({success:false})
  assert.equal((await (await call('search',fx.query)).json()).error.code,'VERIFY_REQUIRED')
  env.IP.limit=env.DATA.limit
