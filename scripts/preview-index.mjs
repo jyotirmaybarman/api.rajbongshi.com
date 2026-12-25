@@ -33,7 +33,7 @@ export function prepare(rows, ids, options = {}) {
   function put(lang, kind, value, id, ordinal = 0) {
     const k = key(value)
     if (
-      !/[\p{L}\p{N}]/u.test(k) ||
+      (!/[\p{L}\p{N}]/u.test(k) && !/^◌[\u0981-\u0983]$/u.test(k)) ||
       [...k].length > 64 ||
       /[\p{Cc}*%_?]/u.test(k)
     )
