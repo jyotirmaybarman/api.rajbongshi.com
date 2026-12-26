@@ -1,33 +1,81 @@
-# Rajbongshi dictionary Worker
+# Rajbongshi dictionary API
 
-The repository root replaces the Nest template. See docs/dictionary for the contract and remaining production gates. Use Node 24+ and npm ci, npm run typecheck, npm test, npm run dry-run. No production data or deployment is included.
+The Cloudflare Worker serves search, suggestions and entry details from D1. **There is no separate live database for RDC enhancements.** Each private build combines two inputs from the sibling dictionary project's `merged` folder.
 
-For localhost, run npm run migrate and npm run seed. Create ignored .dev.vars with ENVIRONMENT=local, ALLOWED_ORIGINS=http://localhost:3000, READS_ENABLED=true, SUGGEST_ENABLED=true and independent random SESSION_KEY and LIMIT_KEY (32+ characters each), one setting per line. Use npm run dev and connect through localhost, not 127.0.0.1. Configure Turnstile test keys and TURNSTILE_HOSTNAMES=localhost before challenge tests.
+| Input | What it contributes |
+| --- | --- |
+| `expanded.jsonl` | Original headwords, expanded forms, definitions, pronunciation and senses |
+| `rdc.jsonl` | Saved RDC additions and generated candidates, keyed by sense |
 
-Release blockers include approved import tooling, actual D1 IDs, separate environment bindings and secrets, CAPTCHA and edge integration tests, quota monitoring, OpenAPI and rollback drill. Never deploy demo data. Existing template secrets may remain in Git history. Rotate any real credentials before sharing.
-## Consistency checks
+[English generation](scripts/english.mjs) uses local English lexical data. [Romanization](scripts/roman.mjs) suggests Latin spellings. The private catalog stores the resulting data and manual edits. Pending WordNet suggestions stay out of search until an editor selects and saves them. Some older spelling preferences and related groups live in ignored `private/options.json`. Back that file up separately.
 
-Run `npm run import:dry-run -- "path/to/merged/expanded.jsonl"` for private extraction review. The command hashes the input, audits every record, and writes an ignored private/consistency.json. A nonzero exit signals structural blockers. Counts describe findings, not unique rejected entries. Shared forms, repeated glosses, possible duplicate definitions and missing standalone components require human judgment. Neither common spellings nor shared English glosses establish equivalence. Only explicitly approved equivalents count as reviewed. Never publish this report.
+[The importer](scripts/import-local.mjs) builds a fresh SQLite-backed local D1 snapshot. The `entry` table stores each sense's original definition and separate RDC fields. The `term` index maps normalized search keys to entries, sense positions and match types. Unresolved records go to `held`. [Search](src/search.ts) ranks whole meanings ahead of indirect matches. For example, “hi” can find নমস্কার without making “hi” a synonym of “respect”.
 
-The only database load currently implemented is the local demo. npm run seed first runs the audit on the SQL in memory and refuses any finding. Index complete aliases as variant and compound parts as component. Keep token matches separate from reviewed equivalents. For real releases the dry run is only a preflight. Rights, signed-off IDs, adjudication and promotion remain separate requirements under docs/dictionary/README.md.
+## Local setup
 
-## Private full-dictionary preview
+Use Node 24+ and `npm ci`. Keep the website, API and `RDC - Kamtapuri - English Dictionary` repositories side by side. Create an ignored `.dev.vars` with one setting per line. Replace the two placeholders with independent random secrets of at least 32 characters each.
 
-Use Node 24+ with the locked npm dependencies and the localhost .dev.vars settings above. The sibling extraction repository is read only. No API token or Cloudflare account is needed. Run one import at a time.
+```dotenv
+ENVIRONMENT=local
+ALLOWED_ORIGINS=http://localhost:3000
+READS_ENABLED=true
+SUGGEST_ENABLED=true
+SESSION_KEY=<random session secret>
+LIMIT_KEY=<different random limit secret>
+```
 
-1. Run `npm run import:local` from this repository. The default input is the sibling dictionary's merged/expanded.jsonl. Pass a different path after `--` to both the importer and checker if needed.
-2. Run `npm run check:private`. It checks the input and generated index digests, SQLite integrity, foreign keys and every stored entry, term and held row. It cannot certify translations.
-3. Run `npm run dev:private` on a free localhost port 8787. Start the sibling Nuxt site with `npm run dev:dictionary` on localhost port 3000. Restart the private Worker after each successful import. The default Wrangler seed database remains separate.
-4. Run `npm run smoke:private` and the site's `npm run test:dictionary:private` against the local extraction and local spelling preferences. Keep test output private. The sample searches assume this specific dictionary.
+Use Turnstile test credentials and `TURNSTILE_HOSTNAMES=localhost` for challenge testing. No remote Cloudflare account is needed for private imports.
 
-Each build uses a fresh SQLite-backed Miniflare D1 directory. The importer writes private/current.json only after validation. A failed build leaves the previous selection intact. Old snapshot folders remain local, including incomplete attempts. The script preserves entry UUIDs across imports in private/ids.json. Keep a private backup of that mapping, the source and private/options.json. Ignore rules prevent ordinary Git staging. They do not encrypt files. Never commit database snapshots, extraction material, private mappings or credentials.
+## Refresh the local dictionary
 
-The entry table holds display forms, pronunciation, variants, the parent key and ordered senses. Each term index row identifies language, match kind, normalized key, entry and sense ordinal. The composite primary key supports exact and prefix probes. The held table keeps unresolved records outside lookup. See references are shown as references. The audit's empty-sense count includes some entries resolved through these references.
+Run one import at a time from this repository.
 
-The private importer treats short gloss lists and complete phrases as provisional equivalents. Individual tokens and compound components give indirect matches. One-step associations link alternatives within a sense and shared equivalents across headwords, with a cap for highly ambiguous groups. Related words are suggestions for review. They are not verified synonyms. No automatic transitive expansion occurs.
+```powershell
+npm run import:local
+npm run check:private
+npm run dev:private
+```
 
-The optional private/options.json file holds an entries object keyed by extraction locator. Each entry can provide word (checked against the source), aliases, prefer (normalized equivalent keys), or senses (zero-based sense number mapped to an array of explicit equivalents). The top-level related field accepts arrays of related English terms. This workspace includes spelling and ranking preferences and a manually grouped family for sadness. These local decisions are deliberately excluded from Git.
+The importer audits the source, builds and validates the local database, then updates `private/current.json`. The checker independently compares the stored rows against the expected data. Restart the private Worker after imports to load the selected snapshot. In a second terminal run `npm run dev:dictionary` in the website repository. Run `npm run smoke:private` here and `npm run test:dictionary:private` in the website repository.
 
-### Production boundary
+For synthetic demo data only, use `npm run migrate`, `npm run seed` and `npm run dev` instead. The demo database is separate from the private preview. Both Workers use the same default port.
 
-Keep the reviewed source and the production database separate. Commit migrations, import code and synthetic tests. For production, provision a separate D1 binding and generate a new release only from rights-cleared, approved entries and reviewed indexes. Verify the manifest, counts and checksums in staging, test rollback and activate only with launch approval. Never upload the private SQLite file or re-label a private release. The Worker rejects private releases outside localhost local mode. This importer has no remote write path.
+## Changing editions
+
+1. **Back up the current state.** Commit the private catalog and preserve the original merged folder. Back up `private/current.json`, its build directory, `private/ids.json` and any `private/options.json`. Stop editing while comparing editions.
+2. **Prepare the new source separately.** Keep the existing `merged/rdc.jsonl` as the input catalog. If working from a private copy, set `$env:RDC_CATALOG` to the absolute path of that existing file. Verify it exists. With no prior file, catalog generation starts a fresh catalog.
+3. **Compare and stage a proposal.** Run the commands below with the new path. Inspect `private/consistency.json` and resolve structural issues before continuing. The dry run can report missing forms or empty senses that the local preview holds back.
+
+```powershell
+$source = 'C:\path\to\edition-2\merged\expanded.jsonl'
+npm run import:dry-run -- "$source"
+npm run catalog:local -- "$source"
+```
+
+`catalog:local` creates `rdc.jsonl.next` beside the existing catalog. It preserves the original and refuses to overwrite a pending proposal. The [reconciliation code](scripts/enrichment.mjs) compares headword, homograph number, native and English text and grammar.
+
+| What changed | What happens |
+| --- | --- |
+| Same sense and matching content | Saved additions and intentional removals carry forward. |
+| New IDs or order | A unique matching signature on both sides carries the stable catalog ID forward. |
+| New sense | The generator proposes forms and candidates. |
+| Changed, missing or ambiguous sense | Old edits remain archived. Inspect them before transferring anything to a new sense. |
+| RDC term now printed in the same matched sense | The printed meaning takes precedence in search. Roman spellings remain separate. |
+
+4. **Validate with the prior catalog still selected.** These commands change the selected local build after a successful import. They never deploy.
+
+```powershell
+npm run import:local -- "$source"
+npm run check:private -- "$source"
+$build = (Get-Content private/current.json -Raw | ConvertFrom-Json).build
+Get-Content "private/$build/edition.json" -Raw
+```
+
+5. **Review and adopt.** Compare the review queue with the proposed catalog. Keep the previous catalog backed up. Place the reviewed proposal in the new edition's merged directory as `rdc.jsonl`, retaining archived rows. Use the matching new reviewer to transfer applicable edits. Set `$env:RDC_CATALOG` to the adopted catalog and repeat step 4. Restart the Worker, test real examples, and update the website's manual edition label only when the new edition is served. When the new folder becomes the default, clear the override with `Remove-Item Env:RDC_CATALOG` if set.
+6. **Local rollback.** Stop the Worker, restore the backed-up `private/current.json` pointing to the retained old build, then restart it. Restore matching sources, IDs, preferences and catalog before checking or reimporting that edition. Restore the website label if necessary.
+
+## Tests and release boundary
+
+Run `npm run typecheck` and `npm test` for code checks. After a first-edition private build, `npm run test:edition` rehearses changed IDs, reordered senses and a changed definition under `private/rehearsal`. It uses specific first-edition examples, so revisit the fixtures when replacing the corpus.
+
+See [RDC enrichment](docs/rdc-enrichment.md), [API contract](docs/dictionary/contract.md) and [release requirements](docs/dictionary/README.md). Keep database files, reports, mappings, credentials and source material private. Ignore rules do not encrypt them. Rotate any real credentials left in template history. The Worker rejects private releases outside local mode. Production requires separate D1 bindings, approved source rights and indexes, staging validation, security checks, rollback testing and launch approval. Never upload the local preview database.
