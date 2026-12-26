@@ -1,3 +1,4 @@
+import { nativeTerms } from './roman.mjs'
 import { normalizeKey as key } from '../src/normalize.ts'
 
 // Only for exploratory local lookup. These candidates do not assert editorial approval.
@@ -91,6 +92,8 @@ export function prepare(rows, ids, options = {}, additions = new Map()) {
     ])
     byWord.set(id, word)
     put('kam', 'exact', word, id)
+    // Accept a typed final ত for printed খণ্ড ত without changing the printed form.
+    if (word.endsWith('ৎ')) put('kam', 'variant', word.slice(0, -1) + 'ত', id)
     if (pronunciation) put('kam', 'pronunciation', pronunciation, id)
     for (const alias of aliases) put('kam', 'variant', alias, id)
     const parts = key(word).split(' ')
@@ -99,6 +102,13 @@ export function prepare(rows, ids, options = {}, additions = new Map()) {
       for (const part of parts) put('kam', 'component', part, id)
     }
     r.senses.forEach((s, i) => {
+      // Index the original script independently of generated Roman spellings.
+      for (const phrase of nativeTerms(s.definition_original)) {
+        put('kam', 'native', phrase, id, i)
+        if (/[ -]/.test(phrase))
+          for (const word of phrase.split(/[ -]+/))
+            put('kam', 'nativeToken', word, id, i)
+      }
       for (const [kind, list] of Object.entries(additions.get(s.id) || {})) {
         if (kind === 'autoRoman') continue
         if (kind === 'nativeRoman') {

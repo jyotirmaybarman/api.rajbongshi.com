@@ -123,12 +123,15 @@ export function spellings(text) {
   const parts = word.split(/[ -]+/).map(latin)
   return parts.every(Boolean) ? [parts.join(' ')] : []
 }
-export function readings(text) {
+export function nativeTerms(text) {
   const terms =
     (text || '').match(
       /[\u0981-\u09e3\u09f0\u09f1\u200c\u200d]+(?:[ -]+[\u0981-\u09e3\u09f0\u09f1\u200c\u200d]+)*/gu,
     ) || []
   return [...new Set(terms)]
+}
+export function readings(text) {
+  return nativeTerms(text)
     .map((word) => ({ word, spellings: spellings(word) }))
     .filter((x) => x.spellings.length)
 }

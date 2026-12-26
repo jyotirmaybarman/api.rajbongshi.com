@@ -80,6 +80,7 @@ export async function lookup(
           ['en', 'nativeRoman'],
         ]
       : []),
+    ...(preview ? [['kam', 'native']] : []),
     ['kam', 'pronunciation'],
     ['kam', 'prefix'],
     ['en', 'prefix'],
@@ -88,6 +89,7 @@ export async function lookup(
     ['en', 'token'],
     ...(preview
       ? [
+          ['kam', 'nativeToken'],
           ['kam', 'related'],
           ['en', 'related'],
         ]
@@ -100,8 +102,10 @@ export async function lookup(
           direction !== lang &&
           match !== 'roman' &&
           match !== 'nativeRoman') ||
-        (!many && match !== 'exact' && match !== 'equivalent') ||
-        (suggest && ['token', 'related', 'phrase'].includes(match))
+        (!many &&
+          !['exact', 'equivalent', 'native', 'nativeToken'].includes(match)) ||
+        (suggest &&
+          ['token', 'related', 'phrase', 'nativeToken'].includes(match))
       )
         continue
       const prefix = match === 'prefix'
@@ -164,11 +168,21 @@ export async function lookup(
     .map((r) => {
       const { match: kind, ordinal } = hits.get(r.id)!
       const match =
-        kind === 'preferred' ? 'equivalent' : kind === 'phrase' ? 'token' : kind
+        kind === 'nativeToken'
+          ? 'native'
+          : kind === 'preferred'
+            ? 'equivalent'
+            : kind === 'phrase'
+              ? 'token'
+              : kind
       if (suggest)
-        return ['prefix', 'component', 'pronunciation', 'nativeRoman'].includes(
-          match,
-        )
+        return [
+          'prefix',
+          'component',
+          'pronunciation',
+          'nativeRoman',
+          'native',
+        ].includes(match)
           ? { ...summary(r), related: true }
           : summary(r)
       const gloss = senses(r)[ordinal]?.english as string | undefined

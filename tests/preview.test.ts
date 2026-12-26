@@ -27,3 +27,35 @@ test('preview separates short equivalents, phrases, associations and prose', () 
   assert.ok(has('equivalent', 'a') && has('related', 'b') && has('token', 'c'))
   assert.ok(!has('equivalent', 'c') && !has('equivalent', 'b'))
 })
+
+test('native lookup keeps the printed form, full gloss and constituent words distinct', () => {
+  const rows = [
+    {
+      id: 'a',
+      headword: { original: 'দণ্ডবৎ' },
+      variants: [],
+      workflow: { locator: 'a' },
+      senses: ['ভক্তি', 'দণ্ডবত, ঘরের ভিতর'].map((definition_original) => ({
+        definition_original,
+        english_equivalents: [],
+        cross_references: [],
+      })),
+    },
+  ]
+  const { terms } = prepare(rows, { a: 'word' })
+  for (const [kind, key, index] of [
+    ['exact', 'দণ্ডবৎ', 0],
+    ['variant', 'দণ্ডবত', 0],
+    ['native', 'ভক্তি', 0],
+    ['native', 'দণ্ডবত', 1],
+    ['native', 'ঘরের ভিতর', 1],
+    ['nativeToken', 'ভিতর', 1],
+  ]) {
+    assert.ok(
+      terms.some(
+        ([lang, k, q, , i]) =>
+          lang === 'kam' && k === kind && q === key && i === index,
+      ),
+    )
+  }
+})
