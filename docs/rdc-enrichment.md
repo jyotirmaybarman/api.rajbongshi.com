@@ -12,6 +12,12 @@ The private catalog is versioned in the dictionary repository at `merged/rdc.jso
 
 The ordinary Save version button records transcription revisions separately. Pending revisions and newly drafted senses are not imported from revisions.jsonl. A new sense needs an audited source row and a catalog record. If the old HTML is regenerated, rerun `python install_rdc_editor.py` from the dictionary repository on a compatible reviewer template.
 
+## Roman spellings
+
+Each sense has a separate headword field and a list of native meaning fragments paired with Latin spellings. The reviewer lets you change or clear each field. Empty lists suppress regeneration. The importer validates each native fragment against its source sense. Changed source definitions go to edition review. The script in scripts/roman.mjs generates approximate search spellings using script rules and a small set of alternatives. These are not pronunciation or verified linguistic data. Never extrapolate from an unreadable headword.
+
+Headword spellings rank before native definition references. The latter appear in “In Kamtapuri meanings” and do not become English synonyms. Both work in Auto and Kamtapuri mode. As elsewhere, the search box is limited to 64 characters. Longer readings are for display. Check private/current.json for headwordRomanEntries, definitionRomanSenses and nativeSpellingGaps. Count definitions separately from entries because one entry can have several senses.
+
 ## Edition changes
 
 Keep a private backup of the first merged folder and commit catalog edits before replacing any source. Run `npm run catalog:local -- "path/to/new/expanded.jsonl"` with the previous catalog in place. To select another catalog set the RDC_CATALOG environment variable to its absolute path. The command stages rdc.jsonl.next beside an existing catalog. It refuses to overwrite a previous proposal. Never start a new edition from an empty catalog.

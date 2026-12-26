@@ -76,6 +76,14 @@ const summary = {
   indexHash,
   source: rows.length,
   senses: active.size,
+  headwordRomanEntries: entries.filter((e) =>
+    JSON.parse(e[5]).some((s) => s.rdc?.roman),
+  ).length,
+  definitionRomanSenses: [...active.values()].filter((x) => x.nativeRoman)
+    .length,
+  nativeSpellingGaps: catalog.filter(
+    (r) => !r.archived && r.anchor[2] && !active.get(r.source)?.nativeRoman,
+  ).length,
   entriesWithAdditions: entries.filter((e) =>
     JSON.parse(e[5]).some((s) => s.rdc),
   ).length,

@@ -1,3 +1,4 @@
+import { withRoman } from './roman.mjs'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { normalizeKey } from '../src/normalize.ts'
@@ -90,6 +91,7 @@ export function reconcile(
           source: item.source,
         })
     }
+    record = withRoman(record)
     catalog.push(record)
     const original = new Set(meanings(item.anchor[3]))
     const additions = {}
@@ -104,12 +106,31 @@ export function reconcile(
         const term = normalizeKey(raw)
         if (!/[a-z]/.test(term) || [...term].length > 64)
           throw Error('Invalid English term ' + record.id)
-        if (original.has(term)) continue
+        if (kind !== 'roman' && original.has(term)) continue
         terms.push(term)
         original.add(term)
       }
       if (terms.length) additions[kind] = terms
     }
+    if (record.nativeRoman?.length) {
+      for (const term of record.nativeRoman) {
+        if (
+          !term.word ||
+          !item.anchor[2]?.normalize().includes(term.word.normalize()) ||
+          !Array.isArray(term.spellings) ||
+          term.spellings.some(
+            (v) =>
+              typeof v !== 'string' || !/^[a-z]+(?:[ '-]+[a-z]+)*$/i.test(v),
+          )
+        )
+          throw Error('Invalid definition spelling ' + record.id)
+      }
+      additions.nativeRoman = record.nativeRoman.filter(
+        (x) => x.spellings.length,
+      )
+      if (!additions.nativeRoman.length) delete additions.nativeRoman
+    }
+    if (record.autoRoman && additions.roman) additions.autoRoman = true
     active.set(item.source, additions)
   }
   for (const record of previous)

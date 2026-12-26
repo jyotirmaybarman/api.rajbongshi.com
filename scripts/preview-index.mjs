@@ -99,8 +99,13 @@ export function prepare(rows, ids, options = {}, additions = new Map()) {
       for (const part of parts) put('kam', 'component', part, id)
     }
     r.senses.forEach((s, i) => {
-      for (const [kind, list] of Object.entries(additions.get(s.id) || {}))
-        for (const term of list) put('en', kind, term, id, i)
+      for (const [kind, list] of Object.entries(additions.get(s.id) || {})) {
+        if (kind === 'autoRoman') continue
+        if (kind === 'nativeRoman') {
+          for (const { spellings } of list)
+            for (const term of spellings) put('en', kind, term, id, i)
+        } else for (const term of list) put('en', kind, term, id, i)
+      }
       const candidates = config.senses?.[i] ?? [
         ...meanings(s.english_original),
         ...s.english_equivalents

@@ -24,6 +24,13 @@ async function send(path, body) {
   return result
 }
 await send('session', {})
+const nativeResult = await send('search', { q: 'bhokti', direction: 'kam' })
+assert.ok(
+  nativeResult.items.some(
+    (i) => i.headword === 'নমস্কার' && i.match === 'nativeRoman',
+  ),
+)
+assert.equal(nativeResult.items[0].headword, 'ভক্তি')
 for (const q of [
   'Hello!',
   'hi',

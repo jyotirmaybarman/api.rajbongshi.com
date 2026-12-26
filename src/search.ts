@@ -77,6 +77,7 @@ export async function lookup(
           ['en', 'conversation'],
           ['en', 'form'],
           ['en', 'roman'],
+          ['en', 'nativeRoman'],
         ]
       : []),
     ['kam', 'pronunciation'],
@@ -95,7 +96,10 @@ export async function lookup(
   async function probe(q: string) {
     for (const [lang, match] of probes) {
       if (
-        (direction !== 'auto' && direction !== lang) ||
+        (direction !== 'auto' &&
+          direction !== lang &&
+          match !== 'roman' &&
+          match !== 'nativeRoman') ||
         (!many && match !== 'exact' && match !== 'equivalent') ||
         (suggest && ['token', 'related', 'phrase'].includes(match))
       )
@@ -103,7 +107,7 @@ export async function lookup(
       const prefix = match === 'prefix'
       // A short greeting such as “hi” must not fill the results with “high…”.
       if (
-        prefix &&
+        (prefix || match === 'nativeRoman') &&
         !suggest &&
         [...hits.values()].some((h) => h.match === 'conversation')
       )
@@ -162,7 +166,9 @@ export async function lookup(
       const match =
         kind === 'preferred' ? 'equivalent' : kind === 'phrase' ? 'token' : kind
       if (suggest)
-        return ['prefix', 'component', 'pronunciation'].includes(match)
+        return ['prefix', 'component', 'pronunciation', 'nativeRoman'].includes(
+          match,
+        )
           ? { ...summary(r), related: true }
           : summary(r)
       const gloss = senses(r)[ordinal]?.english as string | undefined

@@ -85,6 +85,8 @@ for (const old of baseline) {
     'alternative',
     'conversation',
     'roman',
+    'nativeRoman',
+    'autoRoman',
     'form',
     'related',
     'suggestions',
