@@ -2,14 +2,25 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { snapshot, keys } from './compact.mjs'
+import { snapshot, keys, keyOf } from './compact.mjs'
 import { plan } from './delta.mjs'
 
 const args = process.argv.slice(2)
-assert.ok(args.every((x) => ['--remote', '--apply', '--verify'].includes(x)))
+assert.ok(
+  args.every((x) =>
+    ['--remote', '--apply', '--verify', '--verify-public'].includes(x),
+  ),
+)
 const remote = args.includes('--remote'),
   apply = args.includes('--apply')
 const json = (p) => JSON.parse(readFileSync(p, 'utf8'))
+const published = args.includes('--verify-public')
+  ? json('private/release.json')
+  : null
+if (published) {
+  assert.ok(remote && !apply)
+  assert.match(published.release, /^public-[a-f0-9]{64}$/)
+}
 const config = 'private/wrangler.binding-check.json'
 const target = json('private/d1-target.json')
 const binding = json(config).d1_databases[0]
@@ -54,7 +65,8 @@ function state() {
   assert.deepEqual(names, ['entry', 'release_info', 'search_page'])
   const [info] = query('SELECT * FROM release_info WHERE id=1')
   assert.equal(info.format, 'compact-v1')
-  assert.match(info.release, /^private-compact-[a-f0-9]{64}$/)
+  if (published) assert.equal(info.release, published.release)
+  else assert.match(info.release, /^private-compact-[a-f0-9]{64}$/)
   const prior = {}
   for (const [table, k] of Object.entries(keys)) {
     const [{ n }] = query('SELECT count(*) n FROM ' + table)
@@ -83,6 +95,27 @@ execFileSync(process.execPath, ['scripts/check-private.mjs'], {
 const next = snapshot()
 next.db.close()
 const { prior, release } = state()
+if (published) {
+  assert.equal(release, published.release)
+  for (const table of Object.keys(keys)) {
+    const expected = new Map(
+      published.inventory[table].map((row) => [keyOf(table, row), row.digest]),
+    )
+    for (const row of prior[table]) {
+      const k = keyOf(table, row)
+      assert.equal(row.digest, expected.get(k), k)
+      expected.delete(k)
+    }
+    assert.equal(expected.size, 0)
+  }
+  console.log(
+    'Verified public release',
+    release,
+    prior.entry.length,
+    prior.search_page.length,
+  )
+  process.exit(0)
+}
 const delta = plan(next, prior, release)
 const estimate = delta.sql
   ? (release ? 4 : 2) * (delta.writes + delta.deletes) + 100

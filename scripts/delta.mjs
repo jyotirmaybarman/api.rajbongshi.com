@@ -60,7 +60,7 @@ export function plan(next, prior = {}, previous = null) {
     }
   }
   if (writes || deletes || previous !== next.release) {
-    assert.match(next.release, /^private-compact-[a-f0-9]{64}$/)
+    assert.match(next.release, /^(?:private-compact|public)-[a-f0-9]{64}$/)
     statements.push(
       'INSERT OR REPLACE INTO release_info VALUES(1,' +
         quote(next.release) +

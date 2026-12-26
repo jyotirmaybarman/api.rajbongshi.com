@@ -111,3 +111,20 @@ local snapshot for rollback by repeating the steps with that snapshot selected.
 The remote guard checks one database and a conservative write estimate against recent
 usage. If it stops for capacity, wait for usage to fall and preview again. Only empty
 or private compact targets are supported. Never edit D1 rows or their hashes by hand.
+
+## Working edition release
+
+The owner approved publishing the current edition with open editorial flags.
+This exception is tied to the approved snapshot. Four held entries and the two
+quarantined locators stay out. Do not carry approval into another edition.
+
+The ignored private/publication.json records the source hash, tested snapshot,
+owner decision, timestamp, count and allowed public IDs. After local and remote
+snapshot checks, node scripts/prepare-public.mjs builds private/promote.sql and
+private/release.json. Review the delta before applying it to an inactive copy of
+that exact snapshot. Never run the promotion SQL on a different release.
+Run npm run sync:compact -- --remote --verify-public to compare every key and
+digest with the release inventory. Set RDC_RELEASE to the resulting public ID
+for plan:production. Keep secrets in Cloudflare. Only enable reads and suggestions
+after verification. For rollback disable reads and restore the previous Worker
+and matching D1 binding. Stage future editions separately from the live database.
