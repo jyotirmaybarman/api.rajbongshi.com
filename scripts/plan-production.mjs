@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
@@ -13,14 +13,18 @@ console.log({
   minimumDailyAllowances: Math.ceil(baseRows / budget),
   excluding: 'index updates, migrations, other databases and retries',
 })
-const dbId = process.env.RDC_D1_ID
+const targetFile = 'private/d1-target.json'
+const target = existsSync(targetFile) ? read(targetFile) : {}
+const dbId = process.env.RDC_D1_ID || target.database_id
+const dbName = process.env.RDC_D1_NAME || target.database_name || 'rajbongshi-com-dictionary-production'
 const release = process.env.RDC_RELEASE
 if (!dbId && !release) {
   console.log('No target supplied. No production configuration written.')
 } else {
   assert.match(dbId || '', /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i)
   assert.notEqual(dbId, local.d1_databases[0].database_id)
-  assert.match(release || '', /^public-[a-f0-9]{64}$/)
+  assert.match(dbName, /^[a-zA-Z0-9_-]+$/)
+  if (release) assert.match(release, /^public-[a-f0-9]{64}$/)
   mkdirSync('private', { recursive: true })
   const config = {
     name: 'rajbongshi-dictionary',
@@ -28,18 +32,19 @@ if (!dbId && !release) {
     compatibility_date: local.compatibility_date,
     workers_dev: false,
     preview_urls: false,
-    routes: [{pattern:'api.rajbongshi.com',custom_domain:true}],
+    routes: release ? [{pattern:'api.rajbongshi.com',custom_domain:true}] : [],
     vars: {
       ENVIRONMENT: 'production',
-      EXPECTED_RELEASE: release,
+      EXPECTED_RELEASE: release || '',
       ALLOWED_ORIGINS: 'https://rajbongshi.com,https://www.rajbongshi.com',
       TURNSTILE_HOSTNAMES: 'rajbongshi.com,www.rajbongshi.com',
       READS_ENABLED: 'false',
       SUGGEST_ENABLED: 'false',
     },
-    d1_databases: [{binding:'DB',database_name:'rajbongshi-dictionary-production',database_id:dbId}],
+    d1_databases: [{binding:'DB',database_name:dbName,database_id:dbId}],
     ratelimits: local.ratelimits,
   }
-  writeFileSync('private/wrangler.production.json', JSON.stringify(config,null,2)+'\n')
-  console.log('Generated inactive production config. Reads and suggestions remain disabled.')
+  const output = release ? 'private/wrangler.production.json' : 'private/wrangler.binding-check.json'
+  writeFileSync(output, JSON.stringify(config,null,2)+'\n')
+  console.log(output, dbName, 'Reads and suggestions remain disabled.')
 }
