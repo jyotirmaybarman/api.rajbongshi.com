@@ -48,3 +48,17 @@ test('session and indexed lookups',async()=>{
  env.IP.limit=env.DATA.limit
  assert.equal((await call('session')).status,429)
 })
+test('remote lookups require the pinned public release and retain native and RDC search',async()=>{
+ const {lookup}=await import('../src/search.ts')
+ const release='public-'+'1'.repeat(64)
+ const search=(q,expected)=>lookup(env.DB,'search',q,'auto',false,expected)
+ db.exec("UPDATE release_info SET release='v1-demo'")
+ await assert.rejects(search('bird','v1-demo'),/mismatched/)
+ db.prepare('UPDATE release_info SET release=?').run(release)
+ await assert.rejects(search('bird',undefined),/mismatched/)
+ await assert.rejects(search('bird','public-'+'2'.repeat(64)),/mismatched/)
+ db.exec(`INSERT OR IGNORE INTO entry VALUES ('a','পাখি',NULL,NULL,'[]','[{"english":"bird"}]',NULL)`)
+ db.exec("INSERT INTO term VALUES('kam','native','নমুনা','a',0),('en','conversation','hello','a',0)")
+ assert.equal((await search('নমুনা',release)).items[0].match,'native')
+ assert.equal((await search('hello!',release)).items[0].match,'conversation')
+})

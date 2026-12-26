@@ -32,6 +32,7 @@ export async function lookup(
   q: string,
   direction: string,
   local = false,
+  expectedRelease?: string,
 ) {
   const db = drizzle(binding)
   const release = (
@@ -40,8 +41,11 @@ export async function lookup(
     )
   )?.release
   if (!release) throw Error('No active release')
-  const preview = release.startsWith('private-')
-  if (preview && !local) throw Error('Private release')
+  const privateBuild = release.startsWith('private-')
+  if (privateBuild && !local) throw Error('Private release')
+  const published = /^public-[a-f0-9]{64}$/.test(release) && release === expectedRelease
+  if (!local && !published) throw Error('Unconfigured or mismatched release')
+  const enhanced = privateBuild || published
   const find = (id: string) =>
     db.get<Row>(sql`SELECT * FROM entry WHERE id=${id}`)
   if (action === 'detail') {
@@ -59,7 +63,7 @@ export async function lookup(
       },
     }
   }
-  if (preview && direction !== 'kam' && /^[a-z]/i.test(q))
+  if (enhanced && direction !== 'kam' && /^[a-z]/i.test(q))
     q = q.replace(/[!?.]+$/, '').trim()
   const suggest = action === 'suggest',
     limit = suggest ? 5 : 10
@@ -69,9 +73,9 @@ export async function lookup(
     ['kam', 'exact'],
     ['kam', 'joined'],
     ['kam', 'variant'],
-    ...(preview ? [['en', 'preferred']] : []),
+    ...(enhanced ? [['en', 'preferred']] : []),
     ['en', 'equivalent'],
-    ...(preview
+    ...(enhanced
       ? [
           ['en', 'alternative'],
           ['en', 'conversation'],
@@ -80,14 +84,14 @@ export async function lookup(
           ['en', 'nativeRoman'],
         ]
       : []),
-    ...(preview ? [['kam', 'native']] : []),
+    ...(enhanced ? [['kam', 'native']] : []),
     ['kam', 'pronunciation'],
     ['kam', 'prefix'],
     ['en', 'prefix'],
     ['kam', 'component'],
-    ...(preview ? [['en', 'phrase']] : []),
+    ...(enhanced ? [['en', 'phrase']] : []),
     ['en', 'token'],
-    ...(preview
+    ...(enhanced
       ? [
           ['kam', 'nativeToken'],
           ['kam', 'related'],
@@ -135,7 +139,7 @@ export async function lookup(
   await probe(q)
   // Search the complete phrase first. Never drop a negation or intensity modifier.
   let fragment: string | undefined
-  if (preview && !suggest && !hits.size && direction !== 'kam') {
+  if (enhanced && !suggest && !hits.size && direction !== 'kam') {
     const tail = q.match(
       /^(?:i am|i'm|i feel|we are|they are|he is|she is|it is|you are) ([a-z -]+)$/,
     )?.[1]

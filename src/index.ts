@@ -5,7 +5,7 @@ import {normalizeKey} from './normalize.ts'
 import { lookup, segments } from './search.ts'
 
 type Bucket='IP'|'NEW'|'SEARCH'|'DETAIL'|'SUGGEST'|'VERIFY'|'VERIFYIP'|'OPEN'|'DATA'
-type Env=Record<Bucket,RateLimit>&{DB:D1Database,ENVIRONMENT:string,SESSION_KEY:string,LIMIT_KEY:string,
+type Env=Record<Bucket,RateLimit>&{DB:D1Database,EXPECTED_RELEASE?:string,ENVIRONMENT:string,SESSION_KEY:string,LIMIT_KEY:string,
  TURNSTILE_SECRET:string,TURNSTILE_HOSTNAMES:string,ALLOWED_ORIGINS:string,READS_ENABLED:string,SUGGEST_ENABLED:string}
 const app=new Hono<{Bindings:Env,Variables:{rid:string}}>().basePath('/v1/dictionary')
 const failure=(code:string,requestId:string)=>({error:{code,requestId}})
@@ -89,7 +89,7 @@ app.all('*',async c=>{
   q=normalizeKey(body.q)
   if((!/[\p{L}\p{N}]/u.test(q)&&!(local&&/^◌[\u0981-\u0983]$/u.test(q)))||Array.from(q).length>64||path==='suggest'&&Array.from(segments.segment(q)).length<2)return invalid()
  }
- const result=await lookup(env.DB,detail?'detail':path,q,body.direction,local)
+ const result=await lookup(env.DB,detail?'detail':path,q,body.direction,local,env.EXPECTED_RELEASE)
  if(!result)return c.json(err('NOT_FOUND'),404)
  if(path==='suggest'&&env.SUGGEST_ENABLED!=='true')return c.json({release:result.release,items:[]})
  return c.json(result)

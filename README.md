@@ -79,3 +79,11 @@ Get-Content "private/$build/edition.json" -Raw
 Run `npm run typecheck` and `npm test` for code checks. After a first-edition private build, `npm run test:edition` rehearses changed IDs, reordered senses and a changed definition under `private/rehearsal`. It uses specific first-edition examples, so revisit the fixtures when replacing the corpus.
 
 See [RDC enrichment](docs/rdc-enrichment.md), [API contract](docs/dictionary/contract.md) and [release requirements](docs/dictionary/README.md). Keep database files, reports, mappings, credentials and source material private. Ignore rules do not encrypt them. Rotate any real credentials left in template history. The Worker rejects private releases outside local mode. Production requires separate D1 bindings, approved source rights and indexes, staging validation, security checks, rollback testing and launch approval. Never upload the local preview database.
+
+## Production planning
+
+Run `npm run plan:production` after checking the private snapshot. It estimates the lower bound for a direct table copy using 100,000 writes per day by default. Override D1_DAILY_WRITES to model the remaining budget. It does not publish or approve data.
+
+With both RDC_D1_ID and RDC_RELEASE set, the same command generates an ignored, inactive `private/wrangler.production.json` targeting api.rajbongshi.com. Use the real production database ID and the approved public release identifier (public- followed by the 64 lowercase hex characters of the public release checksum). Never use the private build identifier or its digest as a public release. The Worker checks the database release marker against EXPECTED_RELEASE before returning dictionary data. This is a binding check, not a substitute for validating the release artifact.
+
+Keep reads and suggestions disabled until the separate public import, Turnstile, secrets and staging checks have passed. This command does not create a database, configure secrets or change DNS.
