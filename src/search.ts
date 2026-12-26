@@ -1,3 +1,4 @@
+import { readPages } from './pages.ts'
 import { drizzle } from 'drizzle-orm/d1'
 import { sql } from 'drizzle-orm'
 
@@ -35,15 +36,15 @@ export async function lookup(
   expectedRelease?: string,
 ) {
   const db = drizzle(binding)
-  const release = (
-    await db.get<{ release: string }>(
-      sql`SELECT release FROM release_info WHERE id=1`,
-    )
-  )?.release
+  const info = await db.get<{ release: string; format?: string }>(
+    sql`SELECT * FROM release_info WHERE id=1`,
+  )
+  const release = info?.release
   if (!release) throw Error('No active release')
   const privateBuild = release.startsWith('private-')
   if (privateBuild && !local) throw Error('Private release')
-  const published = /^public-[a-f0-9]{64}$/.test(release) && release === expectedRelease
+  const published =
+    /^public-[a-f0-9]{64}$/.test(release) && release === expectedRelease
   if (!local && !published) throw Error('Unconfigured or mismatched release')
   const enhanced = privateBuild || published
   const find = (id: string) =>
@@ -100,6 +101,7 @@ export async function lookup(
       : []),
   ]
   async function probe(q: string) {
+    const pages = info?.format === 'compact-v1' ? await readPages(db, q) : null
     for (const [lang, match] of probes) {
       if (
         (direction !== 'auto' &&
@@ -125,10 +127,12 @@ export async function lookup(
       const range = prefix
         ? sql`key >= ${key} AND key < ${key + String.fromCodePoint(0x10ffff)}`
         : sql`key=${key}`
-      const found = await db.all<{
-        entry_id: string
-        ordinal: number
-      }>(sql`SELECT entry_id,ordinal FROM term
+      const found = pages
+        ? pages.get(lang + ':' + match) || []
+        : await db.all<{
+            entry_id: string
+            ordinal: number
+          }>(sql`SELECT entry_id,ordinal FROM term
       WHERE language=${lang} AND kind=${kind} AND ${range} ORDER BY key,entry_id,ordinal LIMIT 20`)
       for (const hit of found)
         if (!hits.has(hit.entry_id))
