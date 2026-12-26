@@ -35,6 +35,8 @@ function cli(params) {
       env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
     },
   )
+  // Remote file imports mix progress text with JSON. Verify persisted rows below.
+  if (params.includes('--file') && remote) return null
   return JSON.parse(output)
 }
 function query(sql) {
@@ -94,38 +96,47 @@ console.log({
   estimatedWrites: estimate,
 })
 if (args.includes('--verify'))
-  assert.equal(delta.sql, '', 'Remote or local state differs from snapshot')
-if (!apply || !delta.sql) process.exit(0)
-if (remote) {
-  const tested = json('private/compact-tested.json')
-  assert.equal(tested.release, next.release, 'Run a local import first')
-  const databases = cli(['list'])
   assert.equal(
-    databases.length,
-    1,
-    'Check account-wide capacity before importing multiple databases',
+    delta.sql.length,
+    0,
+    'Remote or local state differs from snapshot',
   )
-  assert.equal(databases[0].uuid, target.database_id)
-  const info = cli(['info', target.database_name])
-  assert.equal(info.uuid, target.database_id)
-  assert.ok(
-    Number.isFinite(info.rows_written_24h) &&
-      info.rows_written_24h + estimate < 95000,
-    'Insufficient D1 budget',
-  )
+if (!apply && !args.includes('--verify')) process.exit(0)
+let after = { prior, release }
+if (delta.sql) {
+  if (remote) {
+    const tested = json('private/compact-tested.json')
+    assert.equal(tested.release, next.release, 'Run a local import first')
+    const databases = cli(['list'])
+    assert.equal(
+      databases.length,
+      1,
+      'Check account-wide capacity before importing multiple databases',
+    )
+    assert.equal(databases[0].uuid, target.database_id)
+    const info = cli(['info', target.database_name])
+    assert.equal(info.uuid, target.database_id)
+    assert.ok(
+      Number.isFinite(info.rows_written_24h) &&
+        info.rows_written_24h + estimate < 95000,
+      'Insufficient D1 budget',
+    )
+  }
+  const file = 'private/' + next.release + '.sql'
+  writeFileSync(file, delta.sql)
+  const results = cli([...command, '--file', file, '--yes'])
+  if (results) {
+    assert.ok(results.length && results.every((r) => r.success))
+    console.log(
+      'D1 write metadata',
+      results.reduce((n, r) => n + (r.meta?.rows_written || 0), 0),
+    )
+  }
+  after = state()
 }
-const file = 'private/' + next.release + '.sql'
-writeFileSync(file, delta.sql)
-const results = cli([...command, '--file', file, '--yes'])
-assert.ok(results.length && results.every((r) => r.success))
-console.log(
-  'D1 write metadata',
-  results.reduce((n, r) => n + (r.meta?.rows_written || 0), 0),
-)
-const after = state()
 assert.equal(
-  plan(next, after.prior, after.release).sql,
-  '',
+  plan(next, after.prior, after.release).sql.length,
+  0,
   'Mismatch after import',
 )
 assert.equal(
