@@ -17,7 +17,9 @@
     "check:private": "node scripts/check-private.mjs",
     "catalog:local": "node scripts/catalog.mjs",
     "test:edition": "node scripts/rehearse-edition.mjs",
-    "plan:production": "node scripts/plan-production.mjs"
+    "plan:production": "node scripts/plan-production.mjs",
+    "test:compact": "node scripts/check-compact.mjs",
+    "sync:compact": "node scripts/sync-compact.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

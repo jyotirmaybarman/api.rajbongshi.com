@@ -87,3 +87,27 @@ Run `npm run plan:production` after checking the private snapshot. It estimates 
 Store database_name and database_id in ignored private/d1-target.json or set RDC_D1_NAME and RDC_D1_ID. With a target but no release, the planner writes private/wrangler.binding-check.json with no routes. Verify it with npx wrangler deploy --dry-run --config private/wrangler.binding-check.json. This checks configuration locally only. With a target and RDC_RELEASE set, the same command generates an ignored, inactive `private/wrangler.production.json` targeting api.rajbongshi.com. Use the real production database ID and the approved public release identifier (public- followed by the 64 lowercase hex characters of the public release checksum). Never use the private build identifier or its digest as a public release. The Worker checks the database release marker against EXPECTED_RELEASE before returning dictionary data. This is a binding check, not a substitute for validating the release artifact.
 
 Keep reads and suggestions disabled until the separate public import, Turnstile, secrets and staging checks have passed. This command does not create a database, configure secrets or change DNS.
+
+## Incremental imports into inactive D1
+
+Keep the source SQLite database and editorial history local. The compact snapshot stores
+searchable entries and sorted JSON blocks of search keys. It retains a private release
+marker. Importing it does not enable public reads or deploy a Worker.
+
+After rebuilding the local snapshot for an edit or a new edition, review held entries
+and enrichment mappings first. Run `npm run plan:production` with the ignored target
+file and RDC_RELEASE unset to prepare the disabled binding above. The direct-copy
+estimate does not apply to this compact format.
+
+1. Run `npm run test:compact` to check term coverage, lookup parity, timing and incremental edits.
+2. Run `npm run sync:compact -- --apply` to update a separate local Wrangler database.
+3. Run `npm run sync:compact -- --remote` to preview writes and deletions against D1.
+4. Review the target and counts. Run `npm run sync:compact -- --remote --apply` with no concurrent writers.
+5. Run `npm run sync:compact -- --remote --verify` to confirm no differences remain.
+
+The importer compares stored row hashes, replaces changed entries and search blocks,
+and deletes obsolete keys. An unchanged snapshot needs no writes. Keep the previous
+local snapshot for rollback by repeating the steps with that snapshot selected.
+The remote guard checks one database and a conservative write estimate against recent
+usage. If it stops for capacity, wait for usage to fall and preview again. Only empty
+or private compact targets are supported. Never edit D1 rows or their hashes by hand.

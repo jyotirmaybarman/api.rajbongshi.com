@@ -36,7 +36,7 @@ for (const row of db.prepare('SELECT * FROM entry').iterate()) {
   assert.equal(hash(Object.values(data)), digest)
 }
 const clone = structuredClone(full.tables)
-const removed = clone.entry.pop()
+clone.entry.pop()
 clone.entry[0].display += ' test'
 clone.entry[0].digest = hash(Object.values(clone.entry[0]).slice(0, -1))
 const fake = { release: 'private-compact-' + '0'.repeat(64), tables: clone }
@@ -67,6 +67,41 @@ function adapter(db) {
   }
   return result
 }
+const modified = new DatabaseSync(':memory:')
+modified.exec('CREATE TABLE term(language, kind, key, entry_id, ordinal)')
+const insert = modified.prepare('INSERT INTO term VALUES(?,?,?,?,?)')
+modified.exec('BEGIN')
+for (const t of old.prepare('SELECT * FROM term').iterate())
+  insert.run(...Object.values(t))
+insert.run('en', 'conversation', 'test greeting', full.tables.entry[0].id, 0)
+modified.exec('COMMIT')
+const changed = pack(modified)
+for (const row of changed) row.digest = hash(Object.values(row))
+const updated = {
+  tables: { entry: full.tables.entry, search_page: changed },
+  release: 'private-compact-' + hash(changed),
+}
+const diff = plan(updated, inventory(db), full.release)
+assert.ok(diff.writes > 0 && diff.writes < changed.length / 10)
+db.exec(diff.sql)
+const edited = await lookup(
+  adapter(db),
+  'search',
+  'test greeting',
+  'auto',
+  true,
+)
+assert.equal(edited.items[0].id, full.tables.entry[0].id)
+assert.equal(plan(updated, inventory(db), updated.release).sql, '')
+console.log(
+  'One new greeting changed',
+  diff.writes,
+  'pages and removed',
+  diff.deletes,
+)
+db.exec(plan(full, inventory(db), updated.release).sql)
+modified.close()
+assert.equal(plan(full, inventory(db), full.release).sql, '')
 const a = adapter(old),
   b = adapter(db)
 const queries = new Set([
