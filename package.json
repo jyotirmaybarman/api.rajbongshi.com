@@ -15,7 +15,8 @@
     "dev:private": "node scripts/dev-private.mjs",
     "smoke:private": "node scripts/smoke-private.mjs",
     "check:private": "node scripts/check-private.mjs",
-    "catalog:local": "node scripts/catalog.mjs"
+    "catalog:local": "node scripts/catalog.mjs",
+    "test:edition": "node scripts/rehearse-edition.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

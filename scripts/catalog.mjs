@@ -6,6 +6,10 @@ const rows = readFileSync(path, 'utf8').trim().split(/\r?\n/).map(JSON.parse)
 const prior = existsSync(catalogPath) ? readCatalog() : []
 const { catalog, review } = reconcile(rows, prior, generate(rows))
 const output = prior.length ? catalogPath + '.next' : catalogPath
+if (existsSync(output))
+  throw Error(
+    'Review the existing ' + output + ' before generating another catalog',
+  )
 writeFileSync(
   output + '.tmp',
   catalog.map((x) => JSON.stringify(x)).join('\n') + '\n',

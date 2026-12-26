@@ -3,6 +3,25 @@ import { createRequire } from 'node:module'
 import { meanings } from './preview-index.mjs'
 const require = createRequire(import.meta.url)
 const tags = require('wink-lexicon/src/lexicon')
+const uncountable = require('wink-lexicon/src/uncountable-nouns')
+const spellings = new Map()
+for (const pair of [
+  'colour color',
+  'honour honor',
+  'neighbour neighbor',
+  'centre center',
+  'favourite favorite',
+  'labour labor',
+  'theatre theater',
+  'traveller traveler',
+  'behaviour behavior',
+  'defence defense',
+  'grey gray',
+]) {
+  const [uk, us] = pair.split(' ')
+  spellings.set(uk, us)
+  spellings.set(us, uk)
+}
 const parts = {
   'বি.': 'noun',
   'ক্রি.': 'verb',
@@ -14,19 +33,23 @@ const labels = {
   verb: ['VBD', 'VBN', 'VBG', 'VBZ'],
   adj: ['JJR', 'JJS'],
 }
-const forms = new Map(),
-  synonyms = new Map()
+
 function add(map, key, value) {
   if (!map.has(key)) map.set(key, new Set())
   map.get(key).add(value)
 }
 export function generate(rows) {
+  const forms = new Map(),
+    synonyms = new Map()
   const wanted = new Set()
   for (const r of rows)
     for (const s of r.senses) {
       const pos = parts[s.grammar?.original || r.grammar?.original]
-      for (const word of meanings(s.english_original))
-        wanted.add(pos + ':' + word.replace(/^to (?=\w+$)/, ''))
+      for (const word of meanings(s.english_original)) {
+        const root = pos === 'verb' ? word.replace(/^to /, '') : word
+        wanted.add(pos + ':' + root)
+        if (pos === 'verb') wanted.add(pos + ':' + root.split(' ')[0])
+      }
     }
   for (const pos of Object.values(parts)) {
     const path = new URL(
@@ -86,9 +109,19 @@ export function generate(rows) {
     const form = new Set(),
       suggested = new Set()
     for (const term of original) {
-      const root = pos === 'verb' ? term.replace(/^to (?=\w+$)/, '') : term
-      if (root !== term) form.add(root)
-      for (const variant of forms.get(pos + ':' + root) || []) form.add(variant)
+      if (spellings.has(term)) form.add(spellings.get(term))
+      const infinitive =
+        pos === 'verb' && /^to [a-z]+(?: [a-z]+){0,3}$/.test(term)
+      const root = infinitive ? term.slice(3) : term
+      const verb = root.split(' ')[0]
+      if (infinitive) form.add(root)
+      if (pos !== 'noun' || !Object.hasOwn(uncountable, root)) {
+        const base = infinitive ? verb : root
+        for (const variant of forms.get(pos + ':' + base) || []) {
+          const value = variant + root.slice(base.length)
+          if (value.length <= 64) form.add(value)
+        }
+      }
       for (const candidate of synonyms.get(pos + ':' + root) || [])
         suggested.add(candidate)
     }

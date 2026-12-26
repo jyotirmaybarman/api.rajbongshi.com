@@ -47,6 +47,7 @@ for (const q of [
   assert.ok(items.length && items.length <= 10)
   if (['Hello!', 'hi', 'namaskar'].includes(q)) {
     assert.equal(items[0].headword, 'নমস্কার')
+    if (q === 'hi') assert.ok(items.every((i) => i.match !== 'prefix'))
     assert.equal(items[0].match, q === 'namaskar' ? 'roman' : 'conversation')
   }
   if (q === 'I am sad')

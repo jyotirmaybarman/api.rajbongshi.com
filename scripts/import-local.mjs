@@ -1,4 +1,4 @@
-import { readCatalog, reconcile } from './enrichment.mjs'
+import { edition } from './enrichment.mjs'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
 import {
   readFileSync,
@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 import { audit, extracted } from './audit.mjs'
 import { prepare } from './preview-index.mjs'
 import assert from 'node:assert/strict'
-const root = 'private'
+const root = process.env.RDC_REHEARSAL === '1' ? 'private/rehearsal' : 'private'
 mkdirSync(root, { recursive: true })
 const load = (name, fallback) =>
   existsSync(root + '/' + name)
@@ -43,13 +43,11 @@ if (
   throw Error('Structural audit failed. See private/consistency.json')
 const ids = Object.assign(Object.create(null), load('ids.json', {}))
 for (const row of rows) ids[row.id] ??= randomUUID()
-const { active, catalog, review } = reconcile(rows, readCatalog())
-const { entries, terms, held } = prepare(
+const { active, catalog, review, options } = edition(
   rows,
-  ids,
   load('options.json', {}),
-  active,
 )
+const { entries, terms, held } = prepare(rows, ids, options, active)
 assert.equal(entries.length + held.length, rows.length)
 assert.ok(entries.length)
 save('ids.json', ids)
@@ -78,6 +76,12 @@ const summary = {
   indexHash,
   source: rows.length,
   senses: active.size,
+  entriesWithAdditions: entries.filter((e) =>
+    JSON.parse(e[5]).some((s) => s.rdc),
+  ).length,
+  suggestionsPending: catalog.filter(
+    (r) => !r.archived && !r.reviewed && r.suggestions?.length,
+  ).length,
   enriched: [...active.values()].filter((x) => Object.keys(x).length).length,
   review: review.length,
   searchable: entries.length,
@@ -147,6 +151,9 @@ try {
   await mf.dispose()
 }
 save(build + '/edition.json', { ...summary, review })
+writeFileSync(root + '/' + build + '/source.jsonl', data)
+save(build + '/ids.json', ids)
+save(build + '/options.json', options)
 writeFileSync(
   root + '/' + build + '/rdc.jsonl',
   catalog.map((r) => JSON.stringify(r)).join('\n') + '\n',

@@ -1,11 +1,12 @@
-import { readCatalog, reconcile } from './enrichment.mjs'
+import { edition } from './enrichment.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { globSync, readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { prepare } from './preview-index.mjs'
+const root = process.env.RDC_REHEARSAL === '1' ? 'private/rehearsal' : 'private'
 const json = (file) =>
-  JSON.parse(readFileSync('private/' + file + '.json', 'utf8'))
+  JSON.parse(readFileSync(root + '/' + file + '.json', 'utf8'))
 const snapshot = json('current')
 const raw = readFileSync(
   process.argv[2] ||
@@ -13,21 +14,30 @@ const raw = readFileSync(
 )
 assert.equal(createHash('sha256').update(raw).digest('hex'), snapshot.sha256)
 const source = raw.toString('utf8').trim().split(/\r?\n/).map(JSON.parse)
-const { entries, terms, held } = prepare(
+const { active, options } = edition(
   source,
-  json('ids'),
-  existsSync('private/options.json') ? json('options') : {},
-  reconcile(source, readCatalog()).active,
+  existsSync(root + '/options.json') ? json('options') : {},
 )
+const { entries, terms, held } = prepare(source, json('ids'), options, active)
 assert.equal(
   createHash('sha256')
     .update(JSON.stringify([entries, terms, held]))
     .digest('hex'),
   snapshot.indexHash,
 )
+const buildPath = root + '/' + snapshot.build + '/'
+if (existsSync(buildPath + 'source.jsonl')) {
+  assert.deepEqual(readFileSync(buildPath + 'source.jsonl'), raw)
+  const metadata = JSON.parse(readFileSync(buildPath + 'edition.json', 'utf8'))
+  assert.equal(metadata.indexHash, snapshot.indexHash)
+  assert.equal(
+    metadata.senses,
+    source.reduce((n, r) => n + r.senses.length, 0),
+  )
+}
 let checked = false
 for (const path of globSync(
-  'private/' + snapshot.build + '/v3/d1/**/*.sqlite',
+  root + '/' + snapshot.build + '/v3/d1/**/*.sqlite',
 )) {
   const db = new DatabaseSync(path, { readOnly: true })
   try {

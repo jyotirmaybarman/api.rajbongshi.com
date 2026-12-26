@@ -101,6 +101,13 @@ export async function lookup(
       )
         continue
       const prefix = match === 'prefix'
+      // A short greeting such as “hi” must not fill the results with “high…”.
+      if (
+        prefix &&
+        !suggest &&
+        [...hits.values()].some((h) => h.match === 'conversation')
+      )
+        continue
       const kind = prefix ? (lang === 'kam' ? 'exact' : 'equivalent') : match
       const key = match === 'joined' ? q.replace(/\s+/gu, '') : q
       const range = prefix

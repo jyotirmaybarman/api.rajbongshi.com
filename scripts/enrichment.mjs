@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { normalizeKey } from '../src/normalize.ts'
+import { generate } from './english.mjs'
 import { meanings } from './preview-index.mjs'
 export const merged = resolve('../RDC - Kamtapuri - English Dictionary/merged')
 export const catalogPath = resolve(
@@ -38,7 +39,10 @@ export function reconcile(
       ],
     })),
   )
-  const sig = (x) => JSON.stringify(x.anchor)
+  const sig = (x) =>
+    JSON.stringify(
+      x.anchor.map((v) => (typeof v === 'string' ? normalizeKey(v) : v)),
+    )
   const unique = (items, key) => {
     const m = new Map(items.map((item) => [item[key], item]))
     if (m.size !== items.length || [...m.keys()].some((k) => !k))
@@ -122,4 +126,24 @@ export function reconcile(
     }
   unique(catalog, 'id')
   return { active, catalog, review }
+}
+
+// Location-based legacy aliases must not follow a page number to a different word.
+export function edition(rows, options = {}) {
+  let generator
+  const result = reconcile(rows, readCatalog(), (anchor) => {
+    generator ??= generate(rows)
+    return generator(anchor)
+  })
+  const byWord = group(rows, (r) => r.expanded_form || r.headword.original)
+  const entries = Object.create(null)
+  for (const [locator, config] of Object.entries(options.entries || {})) {
+    const found = byWord.get(config.word) || []
+    if (found.length !== 1 || config.senses) {
+      result.review.push({ reason: 'check legacy mapping', locator })
+      continue
+    }
+    entries[found[0].workflow.locator] = config
+  }
+  return { ...result, options: { ...options, entries } }
 }
